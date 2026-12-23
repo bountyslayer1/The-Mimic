@@ -29,11 +29,12 @@ public class Mimic implements ModInitializer {
     }
 
     private final Map<String, Haunt> haunts = new HashMap<>();
-    private final Properties data = new Properties();
+    final Properties data = new Properties();
     private final Path file = FabricLoader.getInstance().getConfigDir().resolve("mimic.properties");
-    private final Random random = new Random();
-    private long ticks;
-    private Vec3 spot;          // where the one Mimic stands, or null
+    final Random random = new Random();
+    long ticks;
+    private final Mirror glass = new Mirror(this);
+    Vec3 spot;          // where the one Mimic stands, or null
     private String target;      // whose face it is wearing
     private int age, stared;
     private boolean bold;       // this time it walks closer while watched
@@ -42,7 +43,7 @@ public class Mimic implements ModInitializer {
     // hallucinations waiting to disappear: {tick, command}
     private final List<Object[]> later = new ArrayList<>();
 
-    private static final String[] LORE = {
+    static final String[] LORE = {
         "The first miners cut mirrors from deep stone.",
         "One mirror did not show the room behind them.",
         "It showed a room where they were already gone.",
@@ -136,7 +137,7 @@ public class Mimic implements ModInitializer {
         daily(server, player, name);
         comforts(player, name);
         pickUpPages(player, name);
-        mirror(server, player, name);
+        glass.use(server, player, name);
 
         int sanity = sanity(name);
         String color = sanity > 60 ? "green" : sanity > 30 ? "yellow" : "red";
@@ -241,7 +242,7 @@ public class Mimic implements ModInitializer {
     };
 
     // a sound from somewhere close but never where you are looking
-    private void noise(MinecraftServer server, ServerPlayer player, String name, String sound) {
+    void noise(MinecraftServer server, ServerPlayer player, String name, String sound) {
         Vec3 back = player.getLookAngle().scale(-4).add(player.position());
         run(server, "execute at " + name + " run playsound " + sound + " hostile " + name + " "
                 + back.x + " " + back.y + " " + back.z + " 1 0.7");
@@ -301,7 +302,7 @@ public class Mimic implements ModInitializer {
     }
 
     // a see-through person made of particles that only you can see
-    private void figure(MinecraftServer server, ServerPlayer player, String name) {
+    void figure(MinecraftServer server, ServerPlayer player, String name) {
         BlockPos p = darkSpot(player, 7 + random.nextInt(6));
         if (p == null) return;
         double[][] body = {
@@ -337,7 +338,7 @@ public class Mimic implements ModInitializer {
         noise(server, player, name, "minecraft:entity.warden.heartbeat");
     }
 
-    private void vanish(MinecraftServer server) {
+    void vanish(MinecraftServer server) {
         if (spot == null) return;
         run(server, "execute at @e[tag=mimic] run particle minecraft:smoke ~ ~1 ~ 0.3 0.6 0.3 0.02 40");
         run(server, "kill @e[tag=mimic]");
@@ -406,7 +407,7 @@ public class Mimic implements ModInitializer {
         }
     }
 
-    private void jumpscare(MinecraftServer server, String name) {
+    void jumpscare(MinecraftServer server, String name) {
         run(server, "effect give " + name + " minecraft:darkness 4");
         run(server, "title " + name + " title {text:\"\\u25c9    \\u25c9\",color:\"dark_red\"}");
         sound(server, name, "minecraft:entity.enderman.scream");
@@ -474,25 +475,6 @@ public class Mimic implements ModInitializer {
         }
     }
 
-    // the True Mirror: see yourself, and bind it once you know enough
-    private void mirror(MinecraftServer server, ServerPlayer player, String name) {
-        if (!player.getMainHandItem().getHoverName().getString().equals("True Mirror")) return;
-        long pages = number("page." + name);
-        if (spot != null && spot.distanceTo(player.position()) < 8 && pages >= 10) {
-            vanish(server);
-            data.setProperty("bound", "yes");
-            run(server, "give " + name + " minecraft:totem_of_undying");
-            tell(server, name, "ENDING 1: The face in the glass is yours. It stays in the glass.");
-            return;
-        }
-        if (ticks % 100 != 0) return;
-        String[] seen = {"Your reflection looks fine.", "Your reflection is a little late.",
-            "Your reflection is taller than you.", "Your reflection's hands are dark.", "There is no reflection. Only it."};
-        tell(server, name, seen[Math.min(4, (100 - sanity(name)) / 20)]);
-        run(server, "effect give @e[tag=mimic] minecraft:glowing 3");
-        if (random.nextInt(4) == 0) jumpscare(server, name);
-    }
-
     // +10 sanity each Minecraft day; difficulty sets where you start
     private void daily(MinecraftServer server, ServerPlayer player, String name) {
         if (data.getProperty("sanity." + name) == null) {
@@ -529,7 +511,7 @@ public class Mimic implements ModInitializer {
         change(name, amount);
     }
 
-    private long number(String key) {
+    long number(String key) {
         return Long.parseLong(data.getProperty(key, "0"));
     }
 
@@ -575,11 +557,11 @@ public class Mimic implements ModInitializer {
         }
     }
 
-    private int sanity(String name) {
+    int sanity(String name) {
         return Integer.parseInt(data.getProperty("sanity." + name, "100"));
     }
 
-    private void change(String name, int amount) {
+    void change(String name, int amount) {
         data.setProperty("sanity." + name, String.valueOf(Math.max(0, Math.min(100, sanity(name) + amount))));
     }
 
@@ -600,15 +582,15 @@ public class Mimic implements ModInitializer {
         }
     }
 
-    private static void tell(MinecraftServer server, String name, String line) {
+    static void tell(MinecraftServer server, String name, String line) {
         run(server, "tellraw " + name + " \"" + line + "\"");
     }
 
-    private static void sound(MinecraftServer server, String name, String sound) {
+    static void sound(MinecraftServer server, String name, String sound) {
         run(server, "execute at " + name + " run playsound " + sound + " hostile " + name);
     }
 
-    private static void run(MinecraftServer server, String command) {
+    static void run(MinecraftServer server, String command) {
         server.getCommands().performPrefixedCommand(
                 server.createCommandSourceStack().withSuppressedOutput(), command);
     }
